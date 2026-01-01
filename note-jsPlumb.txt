@@ -1,0 +1,33 @@
+---------------------------------------- Giải thích các cấu hình của jsPlumb -----------------------------------------------------
+
+- Connector: ["Bezier", { curviness: 50 }]:
+Đường nối giữa các khối sử dụng kiểu "Bezier" – một đường cong mềm mại thay vì đường thẳng cứng nhắc.
+curviness: 50 điều chỉnh độ cong của đường, làm cho các kết nối trông tự nhiên và dễ nhìn hơn.
+
+- Endpoint: ["Dot", { radius: 5 }]:
+Các điểm kết nối (endpoint) trên mỗi khối được hiển thị dưới dạng chấm tròn với bán kính 5px. Đây là nơi đường nối bắt đầu hoặc kết thúc.
+
+- PaintStyle: { stroke: "#456", strokeWidth: 2 }:
+Đường nối có màu xám (#456) và độ dày 2px, tạo sự rõ ràng nhưng không quá nổi bật.
+
+- EndpointStyle: { fill: "#456" }:
+Các điểm kết nối cũng có màu xám (#456), đồng bộ với màu của đường nối.
+
+- Container: "canvas":
+Xác định rằng canvas (phần tử có id="canvas") là vùng chứa chính cho tất cả các kết nối. jsPlumb sẽ vẽ các đường nối bên trong khu vực này.
+
+
+--------------------------------------------- Endpoint trong jsPlumb ----------------------------------------------------------
+
+- Mỗi khối trên canvas được gắn hai endpoint (điểm kết nối) để hỗ trợ việc tạo đường nối:
+
+- Endpoint Nguồn (Source):
+  Vị trí: BottomCenter (giữa phía dưới của khối).
+  Chức năng: Cho phép khối này gửi kết nối ra ngoài (là điểm bắt đầu của đường nối).
+  Cấu hình: isSource: true, maxConnections: -1 – cho phép tạo không giới hạn kết nối từ endpoint này.
+
+- Endpoint Đích (Target):
+  Vị trí: TopCenter (giữa phía trên của khối).
+  Chức năng: Cho phép khối này nhận kết nối từ các khối khác (là điểm kết thúc của đường nối).
+  Cấu hình: isTarget: true.
+  Các endpoint được thêm vào khối bằng cách sử dụng:

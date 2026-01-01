@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .card-bg {
+            background-color: #f8f9fa;
+            min-height: 100vh;
+        }
+        .table-responsive {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        .bottom-fixed {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background-color: #f8f9fa;
+            border-top: 1px solid #dee2e6;
+            padding: 15px;
+            z-index: 1000;
+        }
+        body {
+            padding-bottom: 80px;
+        }
+    </style>
+</head>
+<body>
+    <main class="main card-bg" id="top">
+        <div class="container-fluid" data-layout="container-fluid">
+            <div class="content pb-2">
+                <form method="post" enctype="multipart/form-data" id="importForm">
+                    
+                    <!-- Form để test giao diện với kết quả import -->
+                    <div class="mb-3">
+                        <button type="button" class="btn btn-info" onclick="toggleDemo()">
+                            <i class="fas fa-eye me-1"></i>
+                            <span id="toggleText">Xem demo kết quả import</span>
+                        </button>
+                    </div>
+
+                    <!-- Thông báo lỗi/thành công -->
+                    <div class="alert alert-success pt-2 pb-2 mt-1 mb-2" role="alert" id="successAlert" style="display: none;">
+                        Import thành công 8/10 tài khoản khách hàng!
+                    </div>
+
+                    <!-- Kết quả import -->
+                    <div id="importResults" style="display: none;">
+                        <div class="card mb-3">
+                            <div class="card-header bg-info text-white">
+                                <h6 class="mb-0">
+                                    <i class="fas fa-chart-bar me-2"></i>
+                                    Kết quả Import: 10 tài khoản
+                                    <span class="badge bg-success ms-2">Thành công: 8</span>
+                                    <span class="badge bg-danger ms-1">Lỗi: 2</span>
+                                </h6>
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="table-responsive">
+                                    <table class="table table-striped table-hover mb-0">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th width="5%">#</th>
+                                                <th width="20%">Tài khoản</th>
+                                                <th width="25%">Họ tên</th>
+                                                <th width="25%">Email</th>
+                                                <th width="15%">Trạng thái</th>
+                                                <th width="10%">Ghi chú lỗi</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr class="table-success">
+                                                <td>1</td>
+                                                <td><strong>nguyenvana</strong></td>
+                                                <td>Nguyễn Văn A</td>
+                                                <td>nguyenvana@email.com</td>
+                                                <td>
+                                                    <span class="badge bg-success">
+                                                        <i class="fas fa-check me-1"></i>Thành công
+                                                    </span>
+                                                </td>
+                                                <td></td>
+                                            </tr>
+                                            <tr class="table-success">
+                                                <td>2</td>
+                                                <td><strong>tranthib</strong></td>
+                                                <td>Trần Thị B</td>
+                                                <td>tranthib@email.com</td>
+                                                <td>
+                                                    <span class="badge bg-success">
+                                                        <i class="fas fa-check me-1"></i>Thành công
+                                                    </span>
+                                                </td>
+                                                <td></td>
+                                            </tr>
+                                            <tr class="table-danger">
+                                                <td>3</td>
+                                                <td><strong>levanthanh</strong></td>
+                                                <td>Lê Văn Thành</td>
+                                                <td>invalid-email</td>
+                                                <td>
+                                                    <span class="badge bg-danger">
+                                                        <i class="fas fa-times me-1"></i>Thất bại
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <small class="text-danger">
+                                                        <i class="fas fa-exclamation-triangle me-1"></i>
+                                                        Email không hợp lệ
+                                                    </small>
+                                                </td>
+                                            </tr>
+                                            <tr class="table-success">
+                                                <td>4</td>
+                                                <td><strong>phamthic</strong></td>
+                                                <td>Phạm Thị C</td>
+                                                <td>phamthic@email.com</td>
+                                                <td>
+                                                    <span class="badge bg-success">
+                                                        <i class="fas fa-check me-1"></i>Thành công
+                                                    </span>
+                                                </td>
+                                                <td></td>
+                                            </tr>
+                                            <tr class="table-success">
+                                                <td>5</td>
+                                                <td><strong>hoangvand</strong></td>
+                                                <td>Hoàng Văn D</td>
+                                                <td>hoangvand@email.com</td>
+                                                <td>
+                                                    <span class="badge bg-success">
+                                                        <i class="fas fa-check me-1"></i>Thành công
+                                                    </span>
+                                                </td>
+                                                <td></td>
+                                            </tr>
+                                            <tr class="table-success">
+                                                <td>6</td>
+                                                <td><strong>vuthie</strong></td>
+                                                <td>Vũ Thị E</td>
+                                                <td>vuthie@email.com</td>
+                                                <td>
+                                                    <span class="badge bg-success">
+                                                        <i class="fas fa-check me-1"></i>Thành công
+                                                    </span>
+                                                </td>
+                                                <td></td>
+                                            </tr>
+                                            <tr class="table-success">
+                                                <td>7</td>
+                                                <td><strong>doanvanf</strong></td>
+                                                <td>Đoàn Văn F</td>
+                                                <td>doanvanf@email.com</td>
+                                                <td>
+                                                    <span class="badge bg-success">
+                                                        <i class="fas fa-check me-1"></i>Thành công
+                                                    </span>
+                                                </td>
+                                                <td></td>
+                                            </tr>
+                                            <tr class="table-success">
+                                                <td>8</td>
+                                                <td><strong>buithig</strong></td>
+                                                <td>Bùi Thị G</td>
+                                                <td>buithig@email.com</td>
+                                                <td>
+                                                    <span class="badge bg-success">
+                                                        <i class="fas fa-check me-1"></i>Thành công
+                                                    </span>
+                                                </td>
+                                                <td></td>
+                                            </tr>
+                                            <tr class="table-danger">
+                                                <td>9</td>
+                                                <td><strong>nguyenvana</strong></td>
+                                                <td>Nguyễn Văn H</td>
+                                                <td>nguyenvanh@email.com</td>
+                                                <td>
+                                                    <span class="badge bg-danger">
+                                                        <i class="fas fa-times me-1"></i>Thất bại
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <small class="text-danger">
+                                                        <i class="fas fa-exclamation-triangle me-1"></i>
+                                                        Tài khoản đã tồn tại
+                                                    </small>
+                                                </td>
+                                            </tr>
+                                            <tr class="table-success">
+                                                <td>10</td>
+                                                <td><strong>truongthii</strong></td>
+                                                <td>Trương Thị I</td>
+                                                <td>truongthii@email.com</td>
+                                                <td>
+                                                    <span class="badge bg-success">
+                                                        <i class="fas fa-check me-1"></i>Thành công
+                                                    </span>
+                                                </td>
+                                                <td></td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="card-footer bg-light">
+                                <div class="row">
+                                    <div class="col-md-4 text-center">
+                                        <div class="d-flex align-items-center justify-content-center">
+                                            <i class="fas fa-users fa-2x text-primary me-2"></i>
+                                            <div>
+                                                <div class="fw-bold">10</div>
+                                                <small class="text-muted">Tổng số</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4 text-center">
+                                        <div class="d-flex align-items-center justify-content-center">
+                                            <i class="fas fa-check-circle fa-2x text-success me-2"></i>
+                                            <div>
+                                                <div class="fw-bold text-success">8</div>
+                                                <small class="text-muted">Thành công</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4 text-center">
+                                        <div class="d-flex align-items-center justify-content-center">
+                                            <i class="fas fa-exclamation-circle fa-2x text-danger me-2"></i>
+                                            <div>
+                                                <div class="fw-bold text-danger">2</div>
+                                                <small class="text-muted">Lỗi</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="text-center mb-3">
+                            <button type="button" class="btn btn-primary" onclick="resetForm()">
+                                <i class="fas fa-upload me-1"></i>Import file khác
+                            </button>
+                            <button type="button" class="btn btn-secondary ms-2" onclick="goToCustomerList()">
+                                <i class="fas fa-list me-1"></i>Danh sách khách hàng
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Form upload file -->
+                    <div id="uploadForm">
+                        <div class="card mb-3">
+                            <div class="card-header bg-primary text-white">
+                                <h6 class="mb-0"><i class="fas fa-info-circle me-2"></i>Hướng dẫn import file thông tin</h6>
+                            </div>
+                            <div class="card-body">
+                                <p class="mb-2"><strong>Yêu cầu định dạng file:</strong></p>
+                                <ul class="mb-3">
+                                    <li>File Excel (.xlsx hoặc .xls)</li>
+                                    <li>Sheet đầu tiên sẽ được đọc.</li>
+                                    <li>Dòng đầu tiên là tiêu đề cột.</li>
+                                    <li>Các tiêu đề cột có thể viết hoa hoặc thường đều được, nhưng phải đặt giống với các tên được liệt kê bên dưới.</li>
+                                </ul>
+
+                                <p class="mb-2"><strong>Các cột bắt buộc (có thể có tên khác nhau):</strong></p>
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <ul class="small">
+                                            <li><span class="text-danger">*</span> <strong>Tài khoản:</strong> TaiKhoan, Account, Username</li>
+                                            <li><span class="text-danger">*</span> <strong>Mật khẩu:</strong> MatKhau, Password</li>
+                                            <li><span class="text-danger">*</span> <strong>Họ tên:</strong> HoTen, FullName, Ten</li>
+                                            <li><span class="text-danger">*</span> <strong>Email:</strong> Email, Mail</li>
+                                        </ul>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <ul class="small">
+                                            <li><strong>Cơ quan:</strong> CoQuan, Department, Organization</li>
+                                            <li><strong>Ngày sinh:</strong> NgaySinh, DateOfBirth, Birthday</li>
+                                            <li><strong>Điện thoại:</strong> DienThoai, Phone, Mobile</li>
+                                            <li><strong>Giới tính:</strong> GioiTinh, Gender (Nam/Nữ)</li>
+                                        </ul>
+                                    </div>
+                                </div>
+
+                                <div class="alert alert-warning mt-3 mb-0">
+                                    <small>
+                                        <i class="fas fa-exclamation-triangle me-1"></i>
+                                        <strong>Lưu ý:</strong> Các cột có dấu <span class="text-danger">*</span> là bắt buộc.
+                                        Hệ thống sẽ tự động tạo tất cả tài khoản hợp lệ và hiển thị kết quả chi tiết.
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- File upload -->
+                        <div class="mb-3">
+                            <label class="form-label mb-1">Chọn file Excel <font style='color:red;'>*</font></label>
+                            <input class="form-control" type="file" name="importFile" accept=".xlsx,.xls" required />
+                            <div class="form-text">Chỉ chấp nhận file Excel (.xlsx, .xls), tối đa 5MB</div>
+                        </div>
+
+                        <div class="mt-5"></div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </main>
+
+    <!-- Fixed bottom buttons -->
+    <div class="bottom-fixed" id="bottomButtons">
+        <div class="container-fluid">
+            <div class="d-flex justify-content-end align-items-center">
+                <button type="button" class="btn btn-danger" onclick="onCancel_Click()">Hủy</button>
+                <button type="button" class="btn btn-primary ms-2" onclick="submitForm()">
+                    Import và Tạo tất cả khách hàng
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
+    
+    <script>
+        function onCancel_Click() {
+            alert('Redirect to Customer Index page');
+        }
+
+        function submitForm() {
+            const fileInput = document.querySelector('input[type="file"]');
+            if (!fileInput.files.length) {
+                alert('Vui lòng chọn file Excel để import!');
+                return;
+            }
+            
+            // Simulate import process
+            alert('Đang xử lý import file...');
+            
+            // Show results after delay
+            setTimeout(() => {
+                showImportResults();
+            }, 1000);
+        }
+
+        function toggleDemo() {
+            const importResults = document.getElementById('importResults');
+            const uploadForm = document.getElementById('uploadForm');
+            const successAlert = document.getElementById('successAlert');
+            const toggleText = document.getElementById('toggleText');
+            const bottomButtons = document.getElementById('bottomButtons');
+            
+            if (importResults.style.display === 'none') {
+                showImportResults();
+                toggleText.textContent = 'Ẩn demo kết quả import';
+            } else {
+                hideImportResults();
+                toggleText.textContent = 'Xem demo kết quả import';
+            }
+        }
+
+        function showImportResults() {
+            document.getElementById('importResults').style.display = 'block';
+            document.getElementById('uploadForm').style.display = 'none';
+            document.getElementById('successAlert').style.display = 'block';
+            document.getElementById('bottomButtons').style.display = 'none';
+            document.getElementById('toggleText').textContent = 'Ẩn demo kết quả import';
+        }
+
+        function hideImportResults() {
+            document.getElementById('importResults').style.display = 'none';
+            document.getElementById('uploadForm').style.display = 'block';
+            document.getElementById('successAlert').style.display = 'none';
+            document.getElementById('bottomButtons').style.display = 'block';
+            document.getElementById('toggleText').textContent = 'Xem demo kết quả import';
+        }
+
+        function resetForm() {
+            hideImportResults();
+            document.querySelector('input[type="file"]').value = '';
+        }
+
+        function goToCustomerList() {
+            alert('Redirect to Customer List page');
+        }
+    </script>
+</body>
+</html>

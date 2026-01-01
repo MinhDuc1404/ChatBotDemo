@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <!-- Thiết lập viewport để trang tự động scale theo kích thước màn hình -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Responsive HTML cho Chatbot</title>
+  <style>
+    /* Reset mặc định và thiết lập box-sizing cho toàn trang */
+    *, *::before, *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f2f2f2;
+    }
+    /* Container chính co dãn theo kích thước view khi nhúng vào dự án khác */
+    .responsive-container {
+      width: 100%;
+      max-width: 1200px; /* Bạn có thể thay đổi giới hạn tối đa nếu cần */
+      margin: 0 auto;
+      padding: 10px;
+    }
+    /* Ví dụ chia khung ra các phần: header, nội dung chính và footer (nếu có) */
+    .header, .footer {
+      background-color: #00a48c;
+      color: #fff;
+      padding: 10px;
+      text-align: center;
+    }
+    .main-content {
+      background-color: #fff;
+      padding: 15px;
+      margin-top: 10px;
+      /* Dùng Flexbox để chia bố cục theo hàng hoặc cột nếu cần */
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    /* Ví dụ khung hiển thị dữ liệu trả về từ API (có thể là văn bản, thông tin, v.v.) */
+    .box {
+      background-color: #f9f9f9;
+      border: 1px solid #ccc;
+      padding: 10px;
+      flex: 1 1 300px; /* Tự động co dãn với kích thước tối thiểu là 300px */
+    }
+    /* Một số media queries để điều chỉnh hiển thị trên các thiết bị nhỏ */
+    @media (max-width: 768px) {
+      .box {
+        flex: 1 1 100%; /* Các box sẽ chiếm toàn bộ chiều rộng trên màn hình nhỏ */
+      }
+      .responsive-container {
+        padding: 5px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Container chính sẽ luôn chiếm 100% chiều rộng của view chứa nó -->
+  <div class="responsive-container">
+    <div class="header">
+      <h1>Văn bản đang xem</h1>
+    </div>
+    <div class="main-content">
+      <!-- Các khung dữ liệu được trả về từ API -->
+      <div class="box">
+        <h2>Thông tin chi tiết</h2>
+        <p>Đây là nội dung văn bản được lấy từ API.</p>
+      </div>
+      <div class="box">
+        <h2>Thông tin bổ sung</h2>
+        <p>Thêm các dữ liệu khác liên quan.</p>
+      </div>
+      <!-- Bạn có thể thêm nhiều box theo số lượng data mà API trả về -->
+    </div>
+    <div class="footer">
+      <p>© 2025 - Chatbot API</p>
+    </div>
+  </div>
+</body>
+</html>

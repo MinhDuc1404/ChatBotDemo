@@ -1,0 +1,364 @@
+body {
+    margin: 0;
+    color: white;
+    padding: 0;
+    font-family: Arial, sans-serif;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+}
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+.logo {
+    color: #ff6d5a;
+    font-weight: bold;
+    font-size: 24px;    
+}
+.top-menu {
+    display: flex;
+        gap: 15px;
+}
+
+#sidebar {
+    width: 250px;
+    background-color: #272a3d;
+    border-right: 1px solid #3d4152;
+    padding: 10px;
+    overflow-y: auto;
+}
+
+#main-container {
+    flex: 1;
+    position: relative;
+    top: 0;
+    left: 0;
+    width: 100%;
+    padding: 0;
+    background-color: #1a1d2e;
+    position: relative;
+    overflow: hidden;
+}
+
+.block-type {
+    background-color: #fff;
+    color: #111111 !important;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    padding: 15px;
+    margin-bottom: 10px;
+    cursor: grab;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.block-type:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+}
+
+.block-type h3 {
+    margin: 0 0 5px 0;
+    font-size: 16px;
+}
+
+.block-type p {
+    margin: 0;
+    font-size: 12px;
+    color: #666;
+}
+header {
+    background-color: #272a3d;
+    padding: 10px 15px;
+    border-bottom: 1px solid #3d4152;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.workflow-node {
+    position: absolute;
+    background-color: #fff;
+    border: 2px solid #3498db;
+    border-radius: 5px;
+    width: 180px;
+    min-height: 80px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    cursor: move;
+    user-select: none;
+    z-index: 10;
+}
+
+.workflow-node.input-node {
+    border-color: #3498db;
+}
+
+.workflow-node.form-node {
+    border-color: #9b59b6;
+}
+
+.workflow-node.text-node {
+    border-color: #2ecc71;
+}
+
+.node-header {
+    padding: 8px;
+    color: #fff;
+    font-weight: bold;
+    border-top-left-radius: 3px;
+    border-top-right-radius: 3px;
+}
+
+.input-node .node-header {
+    background-color: #3498db;
+}
+
+.form-node .node-header {
+    background-color: #9b59b6;
+}
+
+.text-node .node-header {
+    background-color: #2ecc71;
+}
+
+.node-content {
+    padding: 10px;
+}
+
+
+
+.connector.input {
+    top: 50%;
+    left: -4px;
+    transform: translateY(-50%);
+    position: absolute;
+    width: 6px;
+    height: 16px;
+ 
+    background-color: #95a5a6;
+    cursor: pointer;
+    z-index: 11;
+}
+
+.connector.output {
+    top: 50%;
+    right: -7px;
+    transform: translateY(-50%);
+    position: absolute;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background-color: #95a5a6;
+    cursor: pointer;
+    z-index: 11;
+}
+
+.connector:hover {
+    background-color: #7f8c8d;
+}
+
+.connector.active {
+    background-color: #e74c3c;
+}
+
+.connection {
+    stroke: #95a5a6;
+    stroke-width: 2px;
+    fill: none;
+    pointer-events: none;
+    stroke-dasharray: 5 2;
+    animation: dash 5s linear infinite;
+}
+
+.connection-active {
+    stroke: #7f8c8d;
+    stroke-width: 2.5px;
+    stroke-dasharray: none;
+}
+
+@keyframes dash {
+    to {
+        stroke-dashoffset: -20;
+    }
+}
+
+.arrow {
+    fill: #95a5a6;
+}
+
+.arrow-active {
+    fill: #7f8c8d;
+}
+
+.node-title {
+    margin: 0;
+    font-size: 14px;
+}
+
+#workflow-canvas {
+    width: 100%;
+    height: 100%;
+    background-size: 20px 20px;
+    background-image: linear-gradient(to right, #2a2d40 1px, transparent 1px), linear-gradient(to bottom, #2a2d40 1px, transparent 1px);
+}
+
+textarea, input {
+    width: 90%;
+    margin: 5px 0;
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 3px;
+}
+
+button {
+    background-color: #3498db;
+    color: white;
+    border: none;
+    padding: 5px 10px;
+    border-radius: 3px;
+    cursor: pointer;
+    margin-top: 5px;
+}
+.app-container {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+}
+
+.main-content {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+}
+button:hover {
+    background-color: #2980b9;
+}
+
+.tools-section {
+    margin-top: 20px;
+    border-top: 1px solid #3d4152;;
+    padding-top: 10px;
+}
+
+.sidebar-header {
+    font-size: 18px;
+    margin-bottom: 15px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #3d4152;;
+}
+
+#execute-btn {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    background-color: #27ae60;
+    padding: 8px 15px;
+    font-weight: bold;
+    z-index: 100;
+}
+
+#execute-btn:hover {
+    background-color: #219955;
+}
+
+#zoom-controls {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    display: flex;
+    gap: 5px;
+    z-index: 100;
+}
+
+#zoom-controls button {
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+}
+.gmail-node {
+    background-color: #e8f5e9;
+    border: 2px solid #4caf50;
+    width: 250px;
+    min-height: 120px;
+}
+
+.gmail-node .node-header {
+    background-color: #4caf50;
+    color: white;
+    padding: 8px;
+    text-align: center;
+    font-weight: bold;
+}
+
+.gmail-status {
+    padding: 10px;
+    border-bottom: 1px solid #ddd;
+}
+
+.gmail-status .status-text {
+    font-weight: bold;
+    color: #d32f2f;
+}
+
+.gmail-status .status-text.connected {
+    color: #388e3c;
+}
+
+.connect-btn {
+    background-color: #4caf50;
+    color: white;
+    border: none;
+    padding: 5px 10px;
+    border-radius: 3px;
+    cursor: pointer;
+    margin-top: 5px;
+}
+
+.connect-btn:hover {
+    background-color: #388e3c;
+}
+
+.gmail-info {
+    padding: 10px;
+    font-size: 12px;
+    color: #666;
+}
+.config-dialog {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.5);
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+}
+.result-area {
+    color: #111111;
+}
+
+.dialog-content {
+    color: #111111 !important;
+    background: white;
+    padding: 20px;
+    height: 100%;
+    overflow-y: auto;
+    border-radius: 5px;
+    min-width: 300px;
+}
+
+.dialog-content h3 {
+    margin-top: 0;
+}
+
+.dialog-actions {
+    margin-top: 15px;
+    text-align: right;
+}

@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Workflow Editor</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+    <link rel="stylesheet" href="/assets/css/D3js.css">
+</head>
+<body>
+
+<div class="app-container">
+    <header>
+        <div class="logo">n8n clone</div>
+        <div class="top-menu">
+                <button onclick="saveWorkflow()" style="width: 100%;">Save Workflow</button>
+                <button onclick="loadWorkflow()" style="width: 100%; margin-top: 5px;">Load Workflow</button>
+                <button onclick="clearWorkflow()" style="width: 100%; margin-top: 5px;">Clear Workflow</button>
+        </div>
+    </header>
+    <div class="main-content">
+        <div class="config-dialog" id="config-dialog">
+        <div class="dialog-content" id="dialog-content"></div>
+        </div>
+        <!-- Sidebar -->
+        <div id="sidebar">
+           <h2 class="sidebar-header">Workflow Blocks</h2>
+           
+           <div class="block-type" draggable="true" data-type="input">
+               <h3>Input</h3>
+               <p>Nhập đầu vào cho các Form Api</p>
+           </div>
+           
+           <div class="block-type" draggable="true" data-type="form">
+               <h3>Form</h3>
+               <p>Form nhập Api để xử lý </p>
+           </div>
+           
+           <div class="block-type" draggable="true" data-type="text">
+               <h3>Text</h3>
+               <p>Kết quả hiển thị</p>
+           </div>
+
+           <div class="block-type" draggable="true" data-type="gmail">
+                <h3>Gmail Webhook</h3>
+                <p>Tự động nhận câu hỏi từ Gmail và gửi phản hồi</p>
+           </div>
+           
+           <div class="tools-section">
+               <h3>Available Tools</h3>
+               <div class="tool-item">
+                   <p><strong>RAG Tool</strong> - Retrieval Augmented Generation</p>
+               </div>
+               <div class="tool-item">
+                   <p><strong>Search Tool</strong> - External search capabilities</p>
+               </div>
+           </div>
+           
+         
+       </div>
+       
+       <!-- Main container -->
+       <div id="main-container">
+           <svg id="workflow-canvas"></svg>
+           <div id="zoom-controls">
+               <button id="zoom-in">+</button>
+               <button id="zoom-out">-</button>
+               <button id="reset-view">↺</button>
+           </div>
+           
+           <button id="execute-btn">Execute Workflow</button>
+       </div>
+       
+    </div>
+          
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const svg = d3.select('#workflow-canvas')
+            .attr('width', '100%')
+            .attr('height', '100%');
+        
+        const g = svg.append('g');
+        
+        let activeConnector = null;
+        let tempConnection = null;
+        let connections = [];
+        let nodeId = 0;
+        let nodes = [];
+        let currentNodeBeingConfigured = null;
+
+        window.addEventListener('message', function(event) {
+        // Kiểm tra nguồn thông điệp để đảm bảo an toàn
+        if (event.origin !== window.location.origin) return;
+        
+        if (event.data.type === 'gmail_oauth_callback') {
+            const code = event.data.code;
+            const nodeId = event.data.nodeId;
+            
+            const authNode = document.getElementById(nodeId);
+            if (authNode) {
+                const nodeConfig = JSON.parse(authNode.dataset.config || '{}');
+                if (nodeConfig.gmailConfig) {
+                    exchangeCodeForTokens(code, nodeConfig.gmailConfig.clientId, 
+                        nodeConfig.gmailConfig.clientSecret, 
+                        window.location.origin + window.location.pathname, 
+                        function(tokens) {
+                            // Xử lý tokens như bình thường
+                            nodeConfig.gmailConfig.refreshToken = tokens.refresh_token;
+                            authNode.dataset.config = JSON.stringify(nodeConfig);
+                            updateGmailNodeStatus(authNode, nodeConfig.gmailConfig);
+                            registerGmailWebhook(nodeConfig.gmailConfig);
+                            alert("Kết nối Gmail thành công!");
+                        });
+                }
+            } else {
+                console.error("Không tìm thấy node với ID:", nodeId);
+                alert("Không tìm thấy node Gmail. Vui lòng thử lại.");
+            }
+        }
+    });
+        
+        // Hàm cập nhật transform của node
+        function updateNodeTransform(node) {
+        const transform = d3.zoomTransform(svg.node());
+        const originalLeft = parseFloat(node.dataset.originalLeft);
+        const originalTop = parseFloat(node.dataset.originalTop);
+        
+        // Tính toán vị trí hiển thị dựa trên transform hiện tại
+        const x = transform.x + originalLeft * transform.k;
+        const y = transform.y + originalTop * transform.k;
+
+        console.log(transform.x, transform.y);
+        console.log(x, y);
+        
+        node.style.left = `${x}px`;
+        node.style.top = `${y}px`;
+        node.style.transform = `scale(${transform.k})`;
+        node.style.transformOrigin = '0 0';
+    }
+        
+        // Tạo hàm zoom
+        const zoom = d3.zoom()
+            .scaleExtent([0.1, 3])
+            .on('zoom', (event) => {
+                g.attr('transform', event.transform);
+                nodes.forEach(node => {
+                    updateNodeTransform(node.element);
+                });
+                updateConnections(event.transform);
+            });
+        
+        svg.call(zoom);
+        window.saveWorkflow = saveWorkflow;
+        window.loadWorkflow = loadWorkflow;
+        window.loadWorkflowFromLocalStorage = loadWorkflowFromLocalStorage;
+        window.clearWorkflow = clearWorkflow;
+        
+        // Xử lý kéo thả từ sidebar
+        const blockTypes = document.querySelectorAll('.block-type');
+        blockTypes.forEach(block => {
+            block.addEventListener('dragstart', function(e) {
+                e.dataTransfer.setData('text/plain', this.getAttribute('data-type'));
+            });
+        });
+        
+        const mainContainer = document.getElementById('main-container');
+        mainContainer.addEventListener('dragover', function(e) {
+            e.preventDefault();
+        });
+        
+        mainContainer.addEventListener('drop', function(e) {
+            e.preventDefault();
+            const type = e.dataTransfer.getData('text/plain');
+            if (type) {
+                const containerRect = mainContainer.getBoundingClientRect();
+                const transform = d3.zoomTransform(svg.node());
+                const x_viewport = e.clientX;
+                const y_viewport = e.clientY;
+                console.log("containerRect.top:", containerRect.top);
+                const x_container = x_viewport - containerRect.left;
+                const y_container = y_viewport - containerRect.top;
+                const originalLeft = (x_container - transform.x) / transform.k;
+                const originalTop = (y_container - transform.y) / transform.k;
+                console.log("--- Drop Event ---");
+                console.log("Viewport X, Y:", x_viewport, y_viewport);
+                console.log("Container Rect (Left, Top):", containerRect.left, containerRect.top);
+                console.log("Container X, Y:", x_container, y_container);
+                console.log("Transform (X, Y, K):", transform.x, transform.y, transform.k);
+                console.log("Original Left, Top:", originalLeft, originalTop);
+                const newNode = createNode(type, originalLeft, originalTop);
+                console.log("New Node Dataset (Original Left, Top):", newNode.dataset.originalLeft, newNode.dataset.originalTop);
+                console.log("New Node Style Transform:", newNode.style.transform);
+            }
+        });
+        // Tải workflow từ localStorage khi khởi động
+        window.addEventListener('load', function() {
+        const urlParams = new URLSearchParams(window.location.search);
+        const code = urlParams.get('code');
+        const state = urlParams.get('state'); // Lấy nodeId từ state parameter
+        
+        if (code && state) {
+            console.log("Đã nhận code OAuth:", code);
+            console.log("Node ID từ state parameter:", state);
+             if (code && window.opener) {
+                // Gửi thông tin về cửa sổ chính
+                window.opener.postMessage({
+                    type: 'gmail_oauth_callback',
+                    code: code,
+                    nodeId: state
+                }, window.location.origin);
+                
+                // Đóng cửa sổ popup
+                window.close();
+            }
+            
+            // Lấy thông tin node từ ID
+            const authNode = document.getElementById(state);
+            if (authNode) {
+                const nodeConfig = JSON.parse(authNode.dataset.config || '{}');
+                if (nodeConfig.gmailConfig) {
+                    exchangeCodeForTokens(code, nodeConfig.gmailConfig.clientId, 
+                        nodeConfig.gmailConfig.clientSecret, 
+                        window.location.origin + window.location.pathname, 
+                        function(tokens) {
+                            nodeConfig.gmailConfig.refreshToken = tokens.refresh_token;
+                            authNode.dataset.config = JSON.stringify(nodeConfig);
+                            updateGmailNodeStatus(authNode, nodeConfig.gmailConfig);
+                            // Đăng ký webhook với server
+                            registerGmailWebhook(nodeConfig.gmailConfig);
+                            alert("Kết nối Gmail thành công!");
+                        });
+                }
+            } else {
+                console.error("Không tìm thấy node với ID:", state);
+                alert("Không tìm thấy node Gmail. Vui lòng thử lại.");
+            }
+            
+            // Xóa code từ URL để tránh xử lý lại
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
+    });
+
+        // Hàm tạo node mới
+        function createNode(type, x, y) {
+        const id = 'node-' + nodeId++;
+        const node = document.createElement('div');
+        node.className = `workflow-node ${type}-node`;
+        node.id = id;
+        node.dataset.originalLeft = x;
+        node.dataset.originalTop = y;
+        node.style.position = 'absolute';
+        updateNodeTransform(node);
+        const header = document.createElement('div');
+        header.className = 'node-header';
+        let nodeName = "";
+        switch(type) {
+            case 'input': nodeName = "Input Node"; break;
+            case 'form': nodeName = "Form Node"; break;
+            case 'text': nodeName = "Text Node"; break;
+            case 'gmail': nodeName = "Gmail Webhook"; break; // Thêm Gmail node
+        }
+        header.textContent = nodeName;
+        node.appendChild(header);
+        if (type === 'input') {
+            const textarea = document.createElement('textarea');
+            textarea.className = 'input-textarea';
+            textarea.placeholder = 'Enter your question here...';
+            node.appendChild(textarea);
+        } else if (type === 'form') {
+            const select = document.createElement('select');
+            const textform = document.createElement('div');
+            textform.className = 'result-area';
+            select.innerHTML = `
+                <option value="rag">RAG Tool</option>
+                <option value="search">Search Tool</option>
+            `;
+            node.appendChild(select);
+            node.append(textform);
+        } else if (type === 'text') {
+            const resultArea = document.createElement('div');
+            resultArea.className = 'result-area';
+            resultArea.innerHTML = '<p>Results will appear here</p>';
+            node.appendChild(resultArea);
+        } else if (type === 'gmail') { // Thêm cấu trúc cho Gmail node
+            const gmailConfig = document.createElement('div');
+            gmailConfig.className = 'gmail-config';
+            gmailConfig.innerHTML = `
+                <div class="gmail-status">
+                    <p>Trạng thái: <span class="status-text">Chưa kết nối</span></p>
+                    <button class="connect-btn">Kết nối Gmail</button>
+                </div>
+                <div class="gmail-info">
+                    <p>Webhook sẽ tự động nhận email và xử lý</p>
+                </div>
+            `;
+            node.appendChild(gmailConfig);  
+            // Thêm nút kết nối Gmail
+            const connectBtn = gmailConfig.querySelector('.connect-btn');
+            connectBtn.addEventListener('click', function() {
+                setupGmailWebhook(node);
+            });
+        }
+        node.dataset.config = JSON.stringify({
+            question: "",
+            apiUrl: "",
+            apiKey: "",
+            gmailConfig: {
+                email: "",
+                refreshToken: "",
+                clientId: "",
+                clientSecret: "",
+                webhookUrl: ""
+            }
+        });
+        if (type !== 'input' && type !== 'gmail') { // Input và Gmail không có input connector
+            const inputConnector = document.createElement('div');
+            inputConnector.className = 'connector input';
+            inputConnector.setAttribute('data-node', id);
+            inputConnector.setAttribute('data-type', 'input');
+            node.appendChild(inputConnector);
+            inputConnector.addEventListener('click', handleConnectorClick);
+        }
+        if (type !== 'text') { // Text không có output connector
+            const outputConnector = document.createElement('div');
+            outputConnector.className = 'connector output';
+            outputConnector.setAttribute('data-node', id);
+            outputConnector.setAttribute('data-type', 'output');
+            node.appendChild(outputConnector);
+            outputConnector.addEventListener('click', handleConnectorClick);
+        }
+        node.addEventListener('dblclick', (e) => {
+            if (!e.target.classList.contains('connector')) {
+                showConfigDialog(node);
+            }
+        });
+        node.addEventListener('mousedown', startDragNode);
+        mainContainer.appendChild(node);
+        nodes.push({
+            id: id,
+            type: type,
+            element: node
+        });
+        
+        return node;
+    }
+        // Xử lý click connector để tạo kết nối
+        function handleConnectorClick(e) {
+            const connector = e.target;
+            
+            if (!activeConnector) {
+                activeConnector = connector;
+                connector.classList.add('active');
+                
+                const transform = d3.zoomTransform(svg.node());
+                const connectorRect = connector.getBoundingClientRect();
+                const svgRect = svg.node().getBoundingClientRect();
+                
+                const connectorCenterX = connectorRect.left + connectorRect.width / 2;
+                const connectorCenterY = connectorRect.top + connectorRect.height / 2;
+                
+                const x1 = (connectorCenterX - svgRect.left - transform.x) / transform.k;
+                const y1 = (connectorCenterY - svgRect.top - transform.y) / transform.k;
+                
+                tempConnection = g.append('path')
+                    .attr('class', 'connection')
+                    .attr('d', `M ${x1},${y1} L ${x1},${y1}`);
+                
+                svg.on('mousemove', updateTempConnection);
+            } else {
+                const type1 = activeConnector.getAttribute('data-type');
+                const type2 = connector.getAttribute('data-type');
+                
+                if (type1 !== type2) {
+                    const node1 = activeConnector.getAttribute('data-node');
+                    const node2 = connector.getAttribute('data-node');
+                    
+                    let sourceNode, targetNode, sourceConnector, targetConnector;
+                    if (type1 === 'output') {
+                        sourceConnector = activeConnector;
+                        targetConnector = connector;
+                        sourceNode = node1;
+                        targetNode = node2;
+                    } else {
+                        sourceConnector = connector;
+                        targetConnector = activeConnector;
+                        sourceNode = node2;
+                        targetNode = node1;
+                    }
+                    
+                    
+                    createConnection(sourceNode, targetNode, sourceConnector, targetConnector);
+                }
+                
+                activeConnector.classList.remove('active');
+                activeConnector = null;
+                
+                if (tempConnection) {
+                    tempConnection.remove();
+                    tempConnection = null;
+                }
+                svg.on('mousemove', null);
+            }
+        }
+        
+        // Cập nhật đường kết nối tạm thời
+        function updateTempConnection(event) {
+            if (tempConnection && activeConnector) {
+                const transform = d3.zoomTransform(svg.node());
+                const svgRect = svg.node().getBoundingClientRect();
+                const connectorRect = activeConnector.getBoundingClientRect();
+                
+                const connectorCenterX = connectorRect.left + connectorRect.width / 2;
+                const connectorCenterY = connectorRect.top + connectorRect.height / 2;
+                
+                const x1 = (connectorCenterX - svgRect.left - transform.x) / transform.k;
+                const y1 = (connectorCenterY - svgRect.top - transform.y) / transform.k;
+                const x2 = (event.clientX - svgRect.left - transform.x) / transform.k;
+                const y2 = (event.clientY - svgRect.top - transform.y) / transform.k;
+                
+                const path = generateConnectionPath(x1, y1, x2, y2);
+                tempConnection.attr('d', path);
+            }
+        }
+        
+        // Tạo kết nối cố định
+        function createConnection(sourceNodeId, targetNodeId, sourceConnector, targetConnector) {
+            const sourceConnectorRect = sourceConnector.getBoundingClientRect();
+            const targetConnectorRect = targetConnector.getBoundingClientRect();
+            const svgRect = svg.node().getBoundingClientRect();
+            const transform = d3.zoomTransform(svg.node());
+            
+            const sourceCenterX = sourceConnectorRect.left + sourceConnectorRect.width / 2;
+            const sourceCenterY = sourceConnectorRect.top + sourceConnectorRect.height / 2;
+            const targetCenterX = targetConnectorRect.left + targetConnectorRect.width / 2;
+            const targetCenterY = targetConnectorRect.top + targetConnectorRect.height / 2;
+            
+            const x1 = (sourceCenterX - svgRect.left - transform.x) / transform.k;
+            const y1 = (sourceCenterY - svgRect.top - transform.y) / transform.k;
+            const x2 = (targetCenterX - svgRect.left - transform.x) / transform.k;
+            const y2 = (targetCenterY - svgRect.top - transform.y) / transform.k;
+            
+            const path = generateConnectionPath(x1, y1, x2, y2);
+            
+            const connection = g.append('path')
+                .attr('class', 'connection connection-active')
+                .attr('d', path)
+                .attr('data-source', sourceNodeId)
+                .attr('data-target', targetNodeId);
+            
+            const arrow = g.append('polygon')
+                .attr('class', 'arrow arrow-active')
+                .attr('points', '0,-5 10,0 0,5')
+                .attr('transform', `translate(${x2 - 10},${y2}) rotate(0)`);
+            
+            connections.push({
+                path: connection,
+                arrow: arrow,
+                sourceId: sourceNodeId,
+                targetId: targetNodeId,
+                sourceType: document.getElementById(sourceNodeId).classList.contains('input-node') ? 'input' : 
+                            document.getElementById(sourceNodeId).classList.contains('form-node') ? 'form' : 'text',
+                targetType: document.getElementById(targetNodeId).classList.contains('input-node') ? 'input' : 
+                            document.getElementById(targetNodeId).classList.contains('form-node') ? 'form' : 'text'
+            });
+            
+            updateConnections();
+        }
+        
+        // Tạo đường cong Bezier cho kết nối
+        function generateConnectionPath(x1, y1, x2, y2) {
+            const dx = x2 - x1;
+            const offsetX = Math.min(80, dx * 0.5);
+            return `M ${x1},${y1} C ${x1 + offsetX},${y1} ${x2 - offsetX},${y2} ${x2},${y2}`;
+        }
+        
+        // Kéo thả node
+        function startDragNode(e) {
+            if (e.target.classList.contains('connector') || 
+                e.target.tagName === 'TEXTAREA' || 
+                e.target.tagName === 'INPUT' || 
+                e.target.tagName === 'SELECT' ||
+                e.target.tagName === 'BUTTON') {
+                return;
+            }
+            
+            const node = this;
+            const transform = d3.zoomTransform(svg.node());
+            const startX = e.clientX;
+            const startY = e.clientY;
+            let startLeft = parseFloat(node.dataset.originalLeft || 0);
+            let startTop = parseFloat(node.dataset.originalTop || 0);
+            
+            function dragNode(e) {
+                const dx = (e.clientX - startX) / transform.k;
+                const dy = (e.clientY - startY) / transform.k;
+                const newLeft = startLeft + dx;
+                const newTop = startTop + dy;
+                
+                node.dataset.originalLeft = newLeft;
+                node.dataset.originalTop = newTop;
+                
+                updateNodeTransform(node);
+                updateConnections(transform);
+            }
+            
+            function stopDragNode() {
+            document.removeEventListener('mousemove', dragNode);
+            document.removeEventListener('mouseup', stopDragNode);
+            saveWorkflowToLocalStorage(); // Chỉ lưu vào localStorage, không tải xuống file
+        }
+            
+            document.addEventListener('mousemove', dragNode);
+            document.addEventListener('mouseup', stopDragNode);
+        }
+
+        document.querySelector('.top-menu button:nth-child(1)').onclick = downloadWorkflow;
+        
+        // Cập nhật tất cả kết nối
+        function updateConnections(transform) {
+            if (!transform) transform = d3.zoomTransform(svg.node());
+            const svgRect = svg.node().getBoundingClientRect();
+            
+            connections.forEach(conn => {
+                const sourceNode = document.getElementById(conn.sourceId);
+                const targetNode = document.getElementById(conn.targetId);
+                
+                if (sourceNode && targetNode) {
+                    const sourceConnector = sourceNode.querySelector('.connector.output');
+                    const targetConnector = targetNode.querySelector('.connector.input');
+                    
+                    if (sourceConnector && targetConnector) {
+                        const sourceConnectorRect = sourceConnector.getBoundingClientRect();
+                        const targetConnectorRect = targetConnector.getBoundingClientRect();
+                        
+                        const sourceCenterX = sourceConnectorRect.left + sourceConnectorRect.width / 2;
+                        const sourceCenterY = sourceConnectorRect.top + sourceConnectorRect.height / 2;
+                        const targetCenterX = targetConnectorRect.left + targetConnectorRect.width / 2;
+                        const targetCenterY = targetConnectorRect.top + targetConnectorRect.height / 2;
+                        
+                        const x1 = (sourceCenterX - svgRect.left - transform.x) / transform.k;
+                        const y1 = (sourceCenterY - svgRect.top - transform.y) / transform.k;
+                        const x2 = (targetCenterX - svgRect.left - transform.x) / transform.k;
+                        const y2 = (targetCenterY - svgRect.top - transform.y) / transform.k;
+                        
+                        const path = generateConnectionPath(x1, y1, x2, y2);
+                        conn.path.attr('d', path);
+                        
+                        conn.arrow.attr('transform', `translate(${x2 - 10},${y2}) rotate(0)`);
+                    }
+                }
+            });
+        }
+        
+        // Điều khiển zoom
+        document.getElementById('zoom-in').addEventListener('click', () => {
+            svg.transition().call(zoom.scaleBy, 1.2);
+        });
+        
+        document.getElementById('zoom-out').addEventListener('click', () => {
+            svg.transition().call(zoom.scaleBy, 0.8);
+        });
+        
+        document.getElementById('reset-view').addEventListener('click', () => {
+            svg.transition().call(zoom.transform, d3.zoomIdentity);
+        });
+        
+        svg.call(zoom).on("wheel.zoom", function(event) {
+            if (event.ctrlKey || event.metaKey) {
+                event.preventDefault();
+                const delta = event.deltaY;
+                const scale = delta > 0 ? 0.9 : 1.1;
+                svg.call(zoom.scaleBy, scale);
+            }
+        });
+        
+        document.getElementById('execute-btn').addEventListener('click', executeWorkflow);
+        
+        // Hiển thị dialog cấu hình
+        function showConfigDialog(node) {
+        currentNodeBeingConfigured = node;
+        const type = node.classList[1].replace('-node', '');
+        const config = JSON.parse(node.dataset.config || '{"question":"", "apiUrl":"", "apiKey":"", "gmailConfig": {}}');
+        let formHTML = '';
+
+        switch(type) {
+            case 'input':
+                formHTML = `
+                    <h3>Input Configuration</h3>
+                    <textarea id="config-question" 
+                        placeholder="Enter your question..." 
+                        style="width: 100%; height: 100px">${config.question || ''}</textarea>
+                `;
+                break;
+            case 'form':
+                formHTML = `
+                    <h3>API Configuration</h3>
+                    <input type="text" id="config-api-url" 
+                        placeholder="API URL" value="${config.apiUrl || ''}" 
+                        style="width: 100%; margin-bottom: 5px;">
+                    <input type="password" id="config-api-key" 
+                        placeholder="API Key" value="${config.apiKey || ''}"
+                        style="width: 100%;">
+                `;
+                break;
+            case 'text':
+                formHTML = `
+                    <h3>Result Configuration</h3>
+                `;
+                break;
+            case 'gmail':
+                // Lấy cấu hình Gmail từ config
+                const gmailConfig = config.gmailConfig || {};
+                formHTML = `
+                    <h3>Gmail Webhook Configuration</h3>
+                    <div style="margin-bottom: 10px;">
+                        <label for="gmail-email">Email:</label>
+                        <input type="email" id="gmail-email" 
+                            placeholder="your.email@gmail.com" value="${gmailConfig.email || ''}" 
+                            style="width: 100%; margin-bottom: 5px;">
+                    </div>
+                    <div style="margin-bottom: 10px;">
+                        <label for="gmail-client-id">Google Client ID:</label>
+                        <input type="text" id="gmail-client-id" 
+                            placeholder="Your Google Cloud Client ID" value="${gmailConfig.clientId || ''}" 
+                            style="width: 100%; margin-bottom: 5px;">
+                    </div>
+                    <div style="margin-bottom: 10px;">
+                        <label for="gmail-client-secret">Google Client Secret:</label>
+                        <input type="password" id="gmail-client-secret" 
+                            placeholder="Your Google Cloud Client Secret" value="${gmailConfig.clientSecret || ''}" 
+                            style="width: 100%; margin-bottom: 5px;">
+                    </div>
+                    <div style="margin-bottom: 10px;">
+                        <label for="gmail-webhook-url">Webhook URL (endpoint của server của bạn):</label>
+                        <input type="text" id="gmail-webhook-url" 
+                            placeholder="https://your-server.com/gmail-webhook" value="${gmailConfig.webhookUrl || ''}" 
+                            style="width: 100%; margin-bottom: 5px;">
+                    </div>
+                    <div style="margin-bottom: 10px;">
+                        <label for="gmail-refresh-token">Refresh Token (sau khi kết nối):</label>
+                        <input type="password" id="gmail-refresh-token" 
+                            placeholder="OAuth2 Refresh Token" value="${gmailConfig.refreshToken || ''}" 
+                            style="width: 100%; margin-bottom: 5px;" readonly>
+                    </div>
+                    
+                    <!-- Thêm cấu hình mới cho việc lọc email và phản hồi tự động -->
+                    <h4>Cấu hình lọc email</h4>
+                    <div style="margin-bottom: 10px;">
+                        <label for="gmail-filter-label">Nhãn Gmail cần lọc:</label>
+                        <input type="text" id="gmail-filter-label" 
+                            placeholder="Nhãn email (ví dụ: INBOX, UNREAD)" value="${gmailConfig.filterLabel || 'INBOX'}" 
+                            style="width: 100%; margin-bottom: 5px;">
+                    </div>
+                    <div style="margin-bottom: 10px;">
+                        <label for="gmail-filter-unread">Chỉ lấy email chưa đọc:</label>
+                        <input type="checkbox" id="gmail-filter-unread" ${gmailConfig.filterUnread ? 'checked' : ''}>
+                    </div>
+                    
+                    <h4>Cấu hình phản hồi tự động</h4>
+                    <div style="margin-bottom: 10px;">
+                        <label for="gmail-auto-reply">Tự động gửi phản hồi:</label>
+                        <input type="checkbox" id="gmail-auto-reply" ${gmailConfig.autoReply ? 'checked' : ''}>
+                    </div>
+                    <div style="margin-bottom: 10px;">
+                        <label for="gmail-reply-prefix">Tiền tố tiêu đề phản hồi:</label>
+                        <input type="text" id="gmail-reply-prefix" 
+                            placeholder="Re: " value="${gmailConfig.replyPrefix || 'Re: '}" 
+                            style="width: 100%; margin-bottom: 5px;">
+                    </div>
+                    <div style="margin-bottom: 10px;">
+                        <label for="gmail-reply-footer">Chân trang phản hồi:</label>
+                        <textarea id="gmail-reply-footer" 
+                            placeholder="Trân trọng," 
+                            style="width: 100%; height: 60px">${gmailConfig.replyFooter || 'Trân trọng,\nTrợ lý AI'}</textarea>
+                    </div>
+                `;
+                break;
+        }
+
+        document.getElementById('dialog-content').innerHTML = `
+            ${formHTML}
+            <div class="dialog-actions">
+                <button onclick="saveConfig()">Save</button>
+                <button onclick="closeConfig()">Cancel</button>
+            </div>
+        `;
+        document.getElementById('config-dialog').style.display = 'flex';
+    }
+
+        window.closeConfig = function() {
+            document.getElementById('config-dialog').style.display = 'none';
+            currentNodeBeingConfigured = null;
+        }
+
+        window.saveConfig = function() {
+        if (!currentNodeBeingConfigured) return;
+
+        const type = currentNodeBeingConfigured.classList[1].replace('-node', '');
+        const config = JSON.parse(currentNodeBeingConfigured.dataset.config || '{"question":"", "apiUrl":"", "apiKey":"", "gmailConfig": {}}');
+
+        switch(type) {
+            case 'input':
+                const question = document.getElementById('config-question').value;
+                config.question = question;
+                const textarea = currentNodeBeingConfigured.querySelector('textarea');
+                if (textarea) textarea.value = question;
+                break;
+            case 'form':
+                config.apiUrl = document.getElementById('config-api-url').value;
+                config.apiKey = document.getElementById('config-api-key').value;
+                break;
+            case 'gmail':
+                // Lưu cấu hình Gmail
+                if (!config.gmailConfig) config.gmailConfig = {};
+                config.gmailConfig.email = document.getElementById('gmail-email').value;
+                config.gmailConfig.clientId = document.getElementById('gmail-client-id').value;
+                config.gmailConfig.clientSecret = document.getElementById('gmail-client-secret').value;
+                config.gmailConfig.webhookUrl = document.getElementById('gmail-webhook-url').value;
+                
+                // Nếu đã có refresh token thì giữ nguyên
+                if (document.getElementById('gmail-refresh-token').value) {
+                    config.gmailConfig.refreshToken = document.getElementById('gmail-refresh-token').value;
+                }
+                
+                // Lưu cấu hình lọc email
+                config.gmailConfig.filterLabel = document.getElementById('gmail-filter-label').value;
+                config.gmailConfig.filterUnread = document.getElementById('gmail-filter-unread').checked;
+                
+                // Lưu cấu hình phản hồi tự động
+                config.gmailConfig.autoReply = document.getElementById('gmail-auto-reply').checked;
+                config.gmailConfig.replyPrefix = document.getElementById('gmail-reply-prefix').value;
+                config.gmailConfig.replyFooter = document.getElementById('gmail-reply-footer').value;
+                
+                // Cập nhật trạng thái hiển thị trên node
+                updateGmailNodeStatus(currentNodeBeingConfigured, config.gmailConfig);
+                break;
+        }
+        currentNodeBeingConfigured.dataset.config = JSON.stringify(config);
+        closeConfig();
+    }
+
+        function setupGmailWebhook(node) {
+        const config = JSON.parse(node.dataset.config || '{}');
+        const gmailConfig = config.gmailConfig || {};
+        
+        if (!gmailConfig.clientId || !gmailConfig.clientSecret || !gmailConfig.email || !gmailConfig.webhookUrl) {
+            alert('Vui lòng cấu hình đầy đủ thông tin Gmail trước');
+            showConfigDialog(node);
+            return;
+        }
+        // Bước 1: Mở cửa sổ OAuth2 để xác thực với Google
+        const redirectUri = window.location.origin + window.location.pathname;
+        const scopes = 'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.modify';
+        const state = node.id;  
+        // Tạo URL OAuth2
+        const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?` +
+            `client_id=${encodeURIComponent(gmailConfig.clientId)}` +
+            `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+            `&response_type=code` +
+            `&scope=${encodeURIComponent(scopes)}` +
+            `&access_type=offline` +
+            `&prompt=consent`;
+        // // Lưu node ID vào localStorage để xử lý callback
+        // localStorage.setItem('gmailAuthNodeId', node.id);
+        // Mở cửa sổ xác thực
+        window.open(authUrl, 'gmailAuth', 'width=600,height=600');
+        // Đăng ký hàm xử lý sau khi OAuth hoàn thành
+        window.handleGmailAuthCallback = function(code) {
+            exchangeCodeForTokens(code, gmailConfig.clientId, gmailConfig.clientSecret, redirectUri, function(tokens) {
+                // Lưu refresh token
+                const nodeId = localStorage.getItem('gmailAuthNodeId');
+                const authNode = document.getElementById(nodeId);
+                if (authNode) {
+                    const nodeConfig = JSON.parse(authNode.dataset.config || '{}');
+                    if (!nodeConfig.gmailConfig) nodeConfig.gmailConfig = {};
+                    nodeConfig.gmailConfig.refreshToken = tokens.refresh_token;
+                    authNode.dataset.config = JSON.stringify(nodeConfig);
+                    
+                    // Cập nhật trạng thái node
+                    updateGmailNodeStatus(authNode, nodeConfig.gmailConfig);
+                    
+                    // Đăng ký webhook với server của bạn
+                    registerGmailWebhook(nodeConfig.gmailConfig);
+                }
+            });
+        };
+        // Kiểm tra URL hiện tại xem có callback code không
+        const urlParams = new URLSearchParams(window.location.search);
+        const code = urlParams.get('code');
+        if (code) {
+            window.handleGmailAuthCallback(code);
+            // Xóa code từ URL để tránh xử lý lại
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
+    }
+        // Hàm đăng ký webhook với server của bạn
+        function registerGmailWebhook(gmailConfig) {
+            fetch(gmailConfig.webhookUrl + '/register', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    email: gmailConfig.email,
+                    refreshToken: gmailConfig.refreshToken,
+                    clientId: gmailConfig.clientId,
+                    clientSecret: gmailConfig.clientSecret
+                })
+            })
+            .then(response => {
+                if (!response.ok) throw new Error('Server không phản hồi đúng');
+                return response.json();
+            })
+            .then(data => {
+                alert('Đăng ký webhook thành công: ' + data.message);
+            })
+            .catch(error => {
+                console.error('Error registering webhook:', error);
+                alert('Lỗi đăng ký webhook: ' + error.message);
+            });
+        }
+
+        // Cập nhật trạng thái hiển thị của node Gmail
+        function updateGmailNodeStatus(node, gmailConfig) {
+            const statusElement = node.querySelector('.status-text');
+            if (!statusElement) return;
+            
+            if (gmailConfig && gmailConfig.refreshToken) {
+                statusElement.textContent = 'Đã kết nối';
+                statusElement.classList.add('connected');
+                node.querySelector('.connect-btn').textContent = 'Cập nhật kết nối';
+            } else {
+                statusElement.textContent = 'Chưa kết nối';
+                statusElement.classList.remove('connected');
+            }
+        }
+        // Hàm kiểm tra email thủ công
+        function checkEmailsManually(gmailConfig, formNode, textNode) {
+        const formConfig = JSON.parse(formNode.element.dataset.config || '{"apiUrl":"http://127.0.0.1:5000/", "apiKey":""}');
+        const apiUrl = formConfig.apiUrl || 'http://127.0.0.1:5000/';
+        // Hiển thị trạng thái đang xử lý
+        const formResultArea = formNode.element.querySelector('.result-area');
+        formResultArea.innerHTML = '<p>Đang kiểm tra email...</p>';
+        // Gửi yêu cầu kiểm tra email đến webhook URL
+        fetch(`${gmailConfig.webhookUrl}/check-emails`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                email: gmailConfig.email,
+                refreshToken: gmailConfig.refreshToken,
+                clientId: gmailConfig.clientId,
+                clientSecret: gmailConfig.clientSecret,
+                filterLabel: gmailConfig.filterLabel || 'INBOX',
+                filterUnread: gmailConfig.filterUnread || false,
+                autoReply: gmailConfig.autoReply || false,
+                replyPrefix: gmailConfig.replyPrefix || 'Re: ',
+                replyFooter: gmailConfig.replyFooter || '',
+                apiUrl: apiUrl,
+                apiKey: formConfig.apiKey || ''
+            })
+        })
+        .then(response => {
+            if (!response.ok) throw new Error(`Yêu cầu kiểm tra email thất bại với trạng thái ${response.status}`);
+            return response.json();
+        })
+        .then(data => {
+            formResultArea.innerHTML = '<p>Kiểm tra email hoàn tất!</p>';
+            const textResultArea = textNode.element.querySelector('.result-area');
+            
+            if (data.emails && data.emails.length > 0) {
+                let resultHTML = `<h3>Đã xử lý ${data.emails.length} email:</h3><ul>`;
+                data.emails.forEach(email => {
+                    resultHTML += `
+                        <li>
+                            <strong>Từ:</strong> ${email.from}<br>
+                            <strong>Tiêu đề:</strong> ${email.subject}<br>
+                            <strong>Trả lời:</strong> ${email.reply ? 'Đã gửi' : 'Chưa gửi'}<br>
+                        </li>
+                    `;
+                });
+                resultHTML += '</ul>';
+                textResultArea.innerHTML = resultHTML;
+            } else {
+                textResultArea.innerHTML = '<p>Không tìm thấy email nào phù hợp với điều kiện lọc.</p>';
+            }
+        })
+        .catch(error => {
+            formResultArea.innerHTML = '<p style="color: red;">Kiểm tra email thất bại!</p>';
+            const textResultArea = textNode.element.querySelector('.result-area');
+            textResultArea.innerHTML = `<p style="color: red;">Lỗi: ${error.message}</p>`;
+            console.error('Lỗi kiểm tra email:', error);
+        });
+    }
+
+        // Hàm đăng ký webhook với server của bạn
+        function registerGmailWebhook(gmailConfig) {
+    fetch(gmailConfig.webhookUrl + '/register', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            email: gmailConfig.email,
+            refreshToken: gmailConfig.refreshToken,
+            clientId: gmailConfig.clientId,
+            clientSecret: gmailConfig.clientSecret,
+            filterLabel: gmailConfig.filterLabel || 'INBOX',
+            filterUnread: gmailConfig.filterUnread || false,
+            autoReply: gmailConfig.autoReply || false,
+            replyPrefix: gmailConfig.replyPrefix || 'Re: ',
+            replyFooter: gmailConfig.replyFooter || ''
+        })
+    })
+    .then(response => {
+        if (!response.ok) throw new Error('Server không phản hồi đúng');
+        return response.json();
+    })
+    .then(data => {
+        alert('Đăng ký webhook thành công: ' + data.message);
+    })
+    .catch(error => {
+        console.error('Error registering webhook:', error);
+        alert('Lỗi đăng ký webhook: ' + error.message);
+    });
+}
+
+        // Thực thi workflow
+        function executeWorkflow() {
+            let startNode;
+            let gmailNode = nodes.find(node => node.type === 'gmail');
+            if (gmailNode) {
+                startNode = gmailNode;
+                const gmailConfig = JSON.parse(gmailNode.element.dataset.config || '{}').gmailConfig;
+                if (!gmailConfig || !gmailConfig.refreshToken) {
+                    alert('Gmail node chưa được kết nối. Vui lòng thiết lập kết nối trước.');
+                    return;
+                }
+                
+                let nextNodeIds = connections.filter(conn => conn.sourceId === gmailNode.id).map(conn => conn.targetId);
+                if (nextNodeIds.length === 0) {
+                    alert('Gmail node phải được kết nối với Form node');
+                    return;
+                }
+                
+                let formNode = nodes.find(node => node.id === nextNodeIds[0] && node.type === 'form');
+                if (!formNode) {
+                    alert('Cần có Form node sau Gmail node');
+                    return;
+                }
+                
+                let textNodeId = connections.find(conn => conn.sourceId === formNode.id)?.targetId;
+                if (!textNodeId) {
+                    alert('Form node phải được kết nối với Text node');
+                    return;
+                }
+                
+                let textNode = nodes.find(node => node.id === textNodeId && node.type === 'text');
+                if (!textNode) {
+                    alert('Cần có Text node sau Form node');
+                    return;
+                }
+                
+                // Hiển thị thông báo đang chạy
+                const textResultArea = textNode.element.querySelector('.result-area');
+                textResultArea.innerHTML = '<p>Đang lắng nghe webhook từ Gmail...</p>';
+                
+                // Hiển thị trạng thái đang lắng nghe trên node Gmail
+                const gmailInfoDiv = gmailNode.element.querySelector('.gmail-info');
+                if (gmailInfoDiv) {
+                    gmailInfoDiv.innerHTML = `
+                        <p>Trạng thái: <span style="color: green;">Đang lắng nghe</span></p>
+                        <p>Đang chờ email mới...</p>
+                    `;
+                }
+                
+                // Gửi yêu cầu kiểm tra email ngay lập tức
+                checkEmailsManually(gmailConfig, formNode, textNode);
+                
+                alert('Webhook Gmail đã được kích hoạt. Hệ thống sẽ tự động kiểm tra và xử lý email.');
+                return; 
+            }
+            
+            // Nếu không có Gmail node hoặc Gmail node không được kết nối, sử dụng Input node
+            let inputNode = nodes.find(node => node.type === 'input');
+            
+            if (!inputNode) {
+                alert('Workflow phải có một Input node hoặc Gmail node');
+                return;
+            }
+            
+            const inputConfig = JSON.parse(inputNode.element.dataset.config || '{"question":""}');
+            let question = inputConfig.question || inputNode.element.querySelector('textarea').value.trim();
+            
+            if (!question) {
+                alert('Vui lòng nhập câu hỏi vào Input node');
+                return;
+            }
+            
+            let nextNodeIds = connections.filter(conn => conn.sourceId === inputNode.id).map(conn => conn.targetId);
+            if (nextNodeIds.length === 0) {
+                alert('Input node phải được kết nối với Form node');
+                return;
+            }
+            
+            let formNode = nodes.find(node => node.id === nextNodeIds[0] && node.type === 'form');
+            if (!formNode) {
+                alert('Cần có Form node sau Input node');
+                return;
+            }
+            
+            let textNodeId = connections.find(conn => conn.sourceId === formNode.id)?.targetId;
+            if (!textNodeId) {
+                alert('Form node phải được kết nối với Text node');
+                return;
+            }
+            
+            let textNode = nodes.find(node => node.id === textNodeId && node.type === 'text');
+            if (!textNode) {
+                alert('Cần có Text node sau Form node');
+                return;
+            }
+            
+            const formConfig = JSON.parse(formNode.element.dataset.config || '{"apiUrl":"http://127.0.0.1:5000/", "apiKey":""}');
+            const apiUrl = formConfig.apiUrl || 'http://127.0.0.1:5000/';
+            const toolType = formNode.element.querySelector('select').value;
+
+            const Formtext = formNode.element.querySelector('.result-area');
+            Formtext.innerHTML = '<p>Đang xử lý...</p>';
+
+            const textResultArea = textNode.element.querySelector('.result-area');
+
+            fetch(apiUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    question: question
+                })
+            })
+            .then(response => {
+                if (!response.ok) throw new Error(`Yêu cầu API thất bại với trạng thái ${response.status}`);
+                return response.json();
+            })
+            .then(data => {
+                textResultArea.innerHTML = `<div style="white-space: pre-wrap;">${data.result || data.answer || JSON.stringify(data, null, 2)}</div>`;
+                Formtext.innerHTML = 'Đã xử lý xong!';
+            })
+            .catch(error => {
+                textResultArea.innerHTML = `<p style="color: red;">Lỗi: ${error.message}</p>`;
+                console.error('Lỗi thực thi workflow:', error);
+            });
+    }
+        // Tải xuống workflow
+        function downloadWorkflow() {
+                const workflow = saveWorkflowToLocalStorage();
+                const workflowJSON = JSON.stringify(workflow, null, 2);
+                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(workflowJSON);
+                const downloadAnchorNode = document.createElement('a');
+                downloadAnchorNode.setAttribute("href", dataStr);
+                downloadAnchorNode.setAttribute("download", "workflow.json");
+                document.body.appendChild(downloadAnchorNode);
+                downloadAnchorNode.click();
+                downloadAnchorNode.remove();
+        }
+
+        // Lưu workflow
+        function saveWorkflow() {
+            saveWorkflowToLocalStorage();
+        }
+        // Lưu workflwo vào localstorage
+        function saveWorkflowToLocalStorage() {
+        const workflow = {
+            nodes: nodes.map(node => ({
+                id: node.id,
+                type: node.type,
+                position: {
+                    left: parseFloat(node.element.dataset.originalLeft),
+                    top: parseFloat(node.element.dataset.originalTop)
+                },
+                config: JSON.parse(node.element.dataset.config || '{}')
+            })),
+            connections: connections.map(conn => ({
+                sourceId: conn.sourceId,
+                targetId: conn.targetId
+            }))
+        };
+        
+        localStorage.setItem('workflowEditorData', JSON.stringify(workflow));
+        return workflow;
+    }
+        // Tải workflow từ localStorage
+        function loadWorkflowFromLocalStorage() {
+            const savedData = localStorage.getItem('workflowEditorData');
+            if (!savedData) return false;
+            
+            try {
+                clearWorkflow();
+                const workflow = JSON.parse(savedData);
+                
+                if (workflow.nodeId) nodeId = workflow.nodeId;
+                
+                workflow.nodes.forEach(nodeData => {
+                    const node = createNode(nodeData.type, nodeData.position.left, nodeData.position.top);
+                    node.id = nodeData.id;
+                    node.dataset.config = JSON.stringify(nodeData.config || {});
+                    
+                    if (nodeData.type === 'input' && nodeData.config.question) {
+                        const textarea = node.querySelector('textarea');
+                        if (textarea) textarea.value = nodeData.config.question;
+                    }
+                });
+                
+                workflow.connections.forEach(connData => {
+                    const sourceNode = document.getElementById(connData.sourceId);
+                    const targetNode = document.getElementById(connData.targetId);
+                    
+                    if (sourceNode && targetNode) {
+                        const sourceConnector = sourceNode.querySelector('.connector.output');
+                        const targetConnector = targetNode.querySelector('.connector.input');
+                        if (sourceConnector && targetConnector) {
+                            createConnection(connData.sourceId, connData.targetId, sourceConnector, targetConnector);
+                            
+                        }
+                    }
+                });
+                
+                return true;
+            } catch (error) {
+                console.error('Lỗi khi tải workflow từ localStorage:', error);
+                return false;
+            }
+        }
+        // Tải workflow từ file
+        function loadWorkflow() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.json';
+            
+            input.onchange = e => {
+                const file = e.target.files[0];
+                const reader = new FileReader();
+                
+                reader.onload = function(event) {
+                    try {
+                        clearWorkflow();
+                        const workflow = JSON.parse(event.target.result);
+                        
+                        workflow.nodes.forEach(nodeData => {
+                            const node = createNode(nodeData.type, nodeData.position.left, nodeData.position.top);
+                            node.id = nodeData.id;
+                            node.dataset.config = JSON.stringify(nodeData.config);
+                            
+                            if (nodeData.type === 'input' && nodeData.config.question) {
+                                const textarea = node.querySelector('textarea');
+                                if (textarea) textarea.value = nodeData.config.question;
+                            }
+                        });
+                        
+                        workflow.connections.forEach(connData => {
+                            const sourceNode = document.getElementById(connData.sourceId);
+                            const targetNode = document.getElementById(connData.targetId);
+                            
+                            if (sourceNode && targetNode) {
+                                const sourceConnector = sourceNode.querySelector('.connector.output');
+                                const targetConnector = targetNode.querySelector('.connector.input');
+                                if (sourceConnector && targetConnector) {
+                                    createConnection(connData.sourceId, connData.targetId, sourceConnector, targetConnector);
+                                }
+                            }
+                        });
+                    } catch (error) {
+                        console.error('Error loading workflow:', error);
+                        alert('Error loading workflow: ' + error.message);
+                    }
+                };
+                
+                reader.readAsText(file);
+            };
+            
+            input.click();
+        }
+        
+        function exchangeCodeForTokens(code, clientId, clientSecret, redirectUri, callback) {
+        // Đổi code lấy access token và refresh token
+        const tokenUrl = "https://oauth2.googleapis.com/token";
+        const formData = new URLSearchParams();
+        formData.append('code', code);
+        formData.append('client_id', clientId);
+        formData.append('client_secret', clientSecret);
+        formData.append('redirect_uri', redirectUri);
+        formData.append('grant_type', 'authorization_code');
+        
+        fetch(tokenUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded'
+            },
+            body: formData
+        })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('Lỗi khi đổi code lấy token: ' + response.status);
+            }
+            return response.json();
+        })
+        .then(tokens => {
+            console.log("Đã nhận được tokens:", tokens);
+            if (callback) callback(tokens);
+        })
+        .catch(error => {
+            console.error('Lỗi khi đổi code lấy token:', error);
+            alert('Lỗi khi kết nối Gmail: ' + error.message);
+        });
+    }
+        // Xóa workflow
+        function clearWorkflow() {
+            nodes.forEach(node => {
+                if (node.element && node.element.parentNode) {
+                    node.element.parentNode.removeChild(node.element);
+                }
+            });
+            
+            connections.forEach(conn => {
+                conn.path.remove();
+                conn.arrow.remove();
+            });
+            
+            nodes = [];
+            connections = [];
+            nodeId = 0;
+        }
+    });
+</script>
+</body>
+</html>

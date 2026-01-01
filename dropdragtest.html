@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Workflow Đơn Giản: Truyền Dữ Liệu Tự Động</title>
+  <style>
+    /* CSS định dạng cơ bản */
+    body { margin: 0; font-family: sans-serif; }
+    #sidebar {
+      width: 200px; height: 100vh; background: #f4f4f4;
+      border-right: 1px solid #ccc; float: left; padding: 10px;
+    }
+    #mainContainer {
+      position: relative; margin-left: 200px; height: 100vh; background: #fff;
+    }
+    .draggable {
+      padding: 10px; margin: 10px 0; background: #e2e2e2;
+      border: 1px solid #ccc; cursor: move; text-align: center;
+    }
+    .node {
+      position: absolute; padding: 10px; border: 1px solid #333;
+      border-radius: 4px; background: #fff; cursor: move;
+      min-width: 120px; min-height: 40px;
+    }
+    .selected { border-color: red; }
+    svg {
+      position: absolute; top: 0; left: 0;
+      width: 100%; height: 100%; pointer-events: none;
+    }
+    path.connection {
+      fill: none; stroke: #000; stroke-width: 2;
+      marker-end: url(#arrow);
+    }
+    #runWorkflowBtn {
+      margin-top: 20px; padding: 10px; width: 100%;
+      background: #4CAF50; color: white; border: none; cursor: pointer;
+      font-size: 16px;
+    }
+    #runWorkflowBtn:hover { background: #45a049; }
+  </style>
+</head>
+<body>
+  <!-- Sidebar: chứa mẫu các block và nút chạy workflow -->
+  <div id="sidebar">
+
+    <div class="draggable" draggable="true" data-type="input">Block Input</div>
+    <div class="draggable" draggable="true" data-type="process">Block Process</div>
+    <div class="draggable" draggable="true" data-type="output">Block Output</div>
+    <button id="runWorkflowBtn">Chạy Workflow</button>
+  </div>
+
+  <!-- Main Container: nơi hiển thị các block và vẽ kết nối -->
+  <div id="mainContainer">
+    <svg id="connectionCanvas">
+      <defs>
+        <marker id="arrow" markerWidth="10" markerHeight="10" refX="10" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L9,3 z" fill="#000"></path>
+        </marker>
+      </defs>
+    </svg>
+  </div>
+
+  <!-- Tải thư viện D3.js để vẽ kết nối SVG -->
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script>
+    let nodes = [];
+    let connections = [];
+    let nodeIdCounter = 0;
+    let selectedNode = null;
+    const mainContainer = document.getElementById('mainContainer');
+
+    // Xử lý kéo từ sidebar: gán thuộc tính data-type khi bắt đầu kéo
+    document.querySelectorAll('.draggable').forEach(elem => {
+      elem.addEventListener('dragstart', function(e) {
+        e.dataTransfer.setData('type', e.target.getAttribute('data-type'));
+      });
+    });
+
+    // Sự kiện kéo thả trong mainContainer
+    mainContainer.addEventListener('dragover', e => e.preventDefault());
+    mainContainer.addEventListener('drop', function(e) {
+      e.preventDefault();
+      const type = e.dataTransfer.getData('type');
+      if (!type) return;
+      const rect = mainContainer.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      createNode(type, x, y);
+    });
+
+    // Hàm tạo node mới dựa trên loại block
+    function createNode(type, x, y) {
+      const node = document.createElement('div');
+      node.className = 'node';
+      node.style.left = x + 'px';
+      node.style.top = y + 'px';
+      node.setAttribute('data-type', type);
+      node.setAttribute('data-id', nodeIdCounter);
+
+      // Tùy theo type, hiển thị nội dung khác nhau
+      if (type === 'input') {
+        let inputElem = document.createElement('input');
+        inputElem.type = 'text';
+        inputElem.placeholder = 'Nhập dữ liệu...';
+        inputElem.style.width = '100%';
+        node.appendChild(inputElem);
+      } else if (type === 'output') {
+        let outDiv = document.createElement('div');
+        outDiv.innerText = 'Kết quả';
+        node.appendChild(outDiv);
+      } else {
+        // Block xử lý (process) hay các block chung
+        let procDiv = document.createElement('div');
+        procDiv.innerText = 'Xử lý';
+        node.appendChild(procDiv);
+      }
+
+      // Cho phép kéo di chuyển node đã có
+      node.draggable = true;
+      node.addEventListener('dragstart', nodeDragStart);
+      node.addEventListener('dragend', nodeDragEnd);
+
+      // Nhấn vào node để tạo kết nối: click lần lượt vào 2 node để nối
+      node.addEventListener('click', function(e) {
+        e.stopPropagation();
+        if (!selectedNode) {
+          selectedNode = node;
+          node.classList.add('selected');
+        } else {
+          if (selectedNode !== node) {
+            createConnection(selectedNode, node);
+            selectedNode.classList.remove('selected');
+            selectedNode = null;
+          } else {
+            node.classList.remove('selected');
+            selectedNode = null;
+          }
+        }
+      });
+
+      mainContainer.appendChild(node);
+      nodes.push({ id: nodeIdCounter, element: node, type: type });
+      nodeIdCounter++;
+    }
+
+    // Xử lý kéo di chuyển node trong mainContainer
+    function nodeDragStart(e) {
+      e.dataTransfer.setData('nodeId', e.target.getAttribute('data-id'));
+      const rect = e.target.getBoundingClientRect();
+      e.dataTransfer.setData('offsetX', e.clientX - rect.left);
+      e.dataTransfer.setData('offsetY', e.clientY - rect.top);
+    }
+    function nodeDragEnd(e) {
+      const offsetX = e.dataTransfer.getData('offsetX');
+      const offsetY = e.dataTransfer.getData('offsetY');
+      const rect = mainContainer.getBoundingClientRect();
+      let x = e.clientX - rect.left - offsetX;
+      let y = e.clientY - rect.top - offsetY;
+      e.target.style.left = x + 'px';
+      e.target.style.top = y + 'px';
+      updateConnections();
+    }
+
+    // Hàm tạo kết nối giữa 2 node
+    function createConnection(sourceElem, targetElem) {
+      const sourceId = sourceElem.getAttribute('data-id');
+      const targetId = targetElem.getAttribute('data-id');
+      connections.push({ sourceId, targetId });
+      updateConnections();
+    }
+
+    // Hàm vẽ lại các đường kết nối bằng SVG (sử dụng D3.js)
+    function updateConnections() {
+      const svg = d3.select('#connectionCanvas');
+      svg.selectAll('*:not(defs)').remove();
+      connections.forEach(conn => {
+        const sourceNode = nodes.find(n => n.id == conn.sourceId);
+        const targetNode = nodes.find(n => n.id == conn.targetId);
+        if (sourceNode && targetNode) {
+          const sourceRect = sourceNode.element.getBoundingClientRect();
+          const targetRect = targetNode.element.getBoundingClientRect();
+          const containerRect = mainContainer.getBoundingClientRect();
+          const x1 = sourceRect.left + sourceRect.width / 2 - containerRect.left;
+          const y1 = sourceRect.top + sourceRect.height / 2 - containerRect.top;
+          const x2 = targetRect.left + targetRect.width / 2 - containerRect.left;
+          const y2 = targetRect.top + targetRect.height / 2 - containerRect.top;
+          const dx = Math.abs(x2 - x1);
+          const dy = Math.abs(y2 - y1);
+          const curveOffset = Math.max(dx, dy) / 2;
+          const pathData = `M ${x1} ${y1} C ${x1 + curveOffset} ${y1}, ${x2 - curveOffset} ${y2}, ${x2} ${y2}`;
+          svg.append('path')
+             .attr('d', pathData)
+             .attr('class', 'connection');
+        }
+      });
+    }
+
+    // Hàm lấy giá trị đầu ra của block (nếu là input thì lấy value của <input>, ngược lại lấy text)
+    function getNodeValue(nodeObj) {
+      const elem = nodeObj.element;
+      if (nodeObj.type === 'input') {
+        let inputElem = elem.querySelector('input');
+        return inputElem ? inputElem.value : '';
+      } else {
+        return elem.innerText;
+      }
+    }
+
+    // Hàm cập nhật giá trị cho block (nếu block là input thì cập nhật value, ngược lại thay đổi nội dung text)
+    function setNodeValue(nodeObj, value) {
+      const elem = nodeObj.element;
+      if (nodeObj.type === 'input') {
+        let inputElem = elem.querySelector('input');
+        if (inputElem) inputElem.value = value;
+      } else {
+        elem.innerText = value;
+      }
+    }
+
+    /* Hàm chạy workflow tổng quát:
+       Duyệt qua các kết nối đã tạo, với mỗi kết nối, đầu ra của block nguồn sẽ được chuyển thành đầu vào của block đích.
+       Việc sắp xếp xử lý có thể được xác định theo thứ tự tạo kết nối hoặc theo vị trí (từ trái sang phải, từ trên xuống dưới).
+    */
+    function runWorkflow() {
+      connections.forEach(conn => {
+        const sourceNode = nodes.find(n => n.id == conn.sourceId);
+        const targetNode = nodes.find(n => n.id == conn.targetId);
+        if (sourceNode && targetNode) {
+          const value = getNodeValue(sourceNode);
+     
+          setNodeValue(targetNode, value);
+        }
+      });
+    }
+
+    document.getElementById('runWorkflowBtn').addEventListener('click', runWorkflow);
+    window.addEventListener('resize', updateConnections);
+  </script>
+</body>
+</html>
